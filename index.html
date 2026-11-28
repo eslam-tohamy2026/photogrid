@@ -91,8 +91,8 @@
   .chip.bad { color: #ffd3d3; border-color: #4a2424; background: rgba(248,113,113,.08); }
 
   .paper-wrap { background: #0b1219; border: 1px solid var(--line-soft); border-radius: 12px; padding: 18px; display: flex; justify-content: center; align-items: flex-start; min-height: 320px; }
-  canvas#sheet { max-width: 100%; height: auto; border-radius: 3px; box-shadow: 0 18px 40px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.06); background: #fff; cursor: grab; touch-action: none; }
-  canvas#sheet.dragging { cursor: grabbing; }
+  canvas#paper { max-width: 100%; height: auto; border-radius: 3px; box-shadow: 0 18px 40px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.06); background: #fff; cursor: grab; touch-action: none; }
+  canvas#paper.dragging { cursor: grabbing; }
   .hint { text-align: center; color: var(--dimmer); font-size: 12px; margin-top: 10px; }
 
   footer { margin-top: 34px; padding-top: 16px; border-top: 1px solid var(--line-soft); color: var(--dimmer); font-size: 12px; display: flex; gap: 16px; flex-wrap: wrap; }
@@ -182,7 +182,7 @@
         </div>
         <div class="card-b">
           <div class="chips" id="chips"></div>
-          <div class="paper-wrap"><canvas id="sheet"></canvas></div>
+          <div class="paper-wrap"><canvas id="paper"></canvas></div>
           <div class="hint">Drag the sheet to move the photo inside its frame. Everything is drawn at the chosen DPI, so the PNG and the printout match the millimetres exactly.</div>
         </div>
       </section>
@@ -328,7 +328,7 @@
   function render() {
     var c = cfg();
     state.layout = P.computeLayout(c);
-    var canvas = $('sheet');
+    var canvas = $('paper');
     var boxW = canvas.parentElement.clientWidth - 36;
     var pxPerMm = Math.max(2, boxW / state.layout.sheetW);
     drawSheet(canvas, c, pxPerMm, false);
@@ -405,13 +405,13 @@
   $('reset').addEventListener('click', function () { state.zoom = 1; state.ox = 0; state.oy = 0; $('zoom').value = 100; render(); });
 
   var dragging = null;
-  $('sheet').addEventListener('pointerdown', function (e) {
+  $('paper').addEventListener('pointerdown', function (e) {
     if (!state.img) return;
     dragging = { x: e.clientX, y: e.clientY };
     this.classList.add('dragging');
     this.setPointerCapture(e.pointerId);
   });
-  $('sheet').addEventListener('pointermove', function (e) {
+  $('paper').addEventListener('pointermove', function (e) {
     if (!dragging) return;
     var dx = (e.clientX - dragging.x) / this.clientWidth;
     var dy = (e.clientY - dragging.y) / this.clientHeight;
@@ -421,7 +421,7 @@
     render();
   });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
-    $('sheet').addEventListener(ev, function () { dragging = null; this.classList.remove('dragging'); });
+    $('paper').addEventListener(ev, function () { dragging = null; this.classList.remove('dragging'); });
   });
 
   var drop = $('drop'), file = $('file');
