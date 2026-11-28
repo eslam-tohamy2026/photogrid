@@ -69,11 +69,19 @@
   .field input, .field select { width: 100%; background: var(--panel-2); border: 1px solid var(--line); color: var(--ink); border-radius: 8px; padding: 7px 9px; font: 12.5px var(--mono); }
   .field input:focus, .field select:focus { outline: none; border-color: #33475a; }
   .field input[type=range] { padding: 0; height: 26px; accent-color: var(--accent-2); }
+  .zoomrow { display: flex; gap: 8px; align-items: center; }
+  .zoomrow input[type=range] { flex: 1; }
+  .zoomrow button { flex: 0 0 auto; padding: 4px 10px; font-size: 15px; }
 
   .toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
   .tg { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--dim); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; cursor: pointer; }
   .tg input { accent-color: var(--accent-2); margin: 0; }
   .tg.on { color: var(--ink); border-color: #2b3d4d; }
+  .tg.disabled { opacity: .45; cursor: default; }
+
+  .specinfo { margin-top: 12px; font-size: 12.5px; color: var(--dim); background: var(--panel-2); border: 1px solid var(--line-soft); border-radius: 8px; padding: 9px 11px; }
+  .specinfo b { color: var(--ink); font-weight: 600; }
+  .specinfo .src { color: var(--dimmer); font-size: 11.5px; }
 
   .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
   button { font: inherit; cursor: pointer; border-radius: 9px; border: 1px solid var(--line); background: #14202a; color: var(--ink); padding: 8px 12px; font-size: 13px; display: inline-flex; align-items: center; gap: 7px; transition: background .12s, border-color .12s, transform .06s; }
@@ -135,11 +143,17 @@
         <div class="card-b">
           <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a photo">
             <div class="big" id="dropBig">Drop a photo here</div>
-            <div class="small" id="dropSmall">JPEG, PNG or WebP · or click to choose</div>
+            <div class="small" id="dropSmall">JPEG, PNG, WebP or GIF · or click to choose</div>
             <input type="file" id="file" accept="image/*" class="sr">
           </div>
           <div class="fields" style="margin-top:14px">
-            <div class="field full"><label for="zoom">Zoom <span id="zoomVal" style="color:#93a4b4">100%</span></label><input id="zoom" type="range" min="100" max="260" value="100"></div>
+            <div class="field full"><label for="zoom">Zoom <span id="zoomVal" style="color:#93a4b4">100%</span></label>
+              <div class="zoomrow">
+                <button id="zoomOut" aria-label="Zoom out">−</button>
+                <input id="zoom" type="range" min="100" max="260" value="100">
+                <button id="zoomIn" aria-label="Zoom in">+</button>
+              </div>
+            </div>
           </div>
           <div class="row">
             <button id="rotate">Rotate 90°</button>
@@ -156,6 +170,8 @@
             <div class="field" id="wWrap" style="display:none"><label for="specW">Width (mm)</label><input id="specW" type="number" step="0.1" value="35"></div>
             <div class="field" id="hWrap" style="display:none"><label for="specH">Height (mm)</label><input id="specH" type="number" step="0.1" value="45"></div>
             <div class="field full"><label for="sheet">Paper</label><select id="sheet"></select></div>
+            <div class="field" id="sheetWwrap" style="display:none"><label for="sheetW">Paper width (mm)</label><input id="sheetW" type="number" step="0.1" value="210"></div>
+            <div class="field" id="sheetHwrap" style="display:none"><label for="sheetH">Paper height (mm)</label><input id="sheetH" type="number" step="0.1" value="297"></div>
             <div class="field"><label for="dpi">Print DPI</label><select id="dpi"><option value="300">300</option><option value="600">600</option></select></div>
             <div class="field"><label for="gap">Gap (mm)</label><input id="gap" type="number" step="0.5" min="0" max="20" value="2"></div>
             <div class="field"><label for="margin">Margin (mm)</label><input id="margin" type="number" step="0.5" min="0" max="20" value="4"></div>
@@ -163,9 +179,10 @@
           <div class="toggles">
             <label class="tg on"><input type="checkbox" id="marks" checked> Crop marks</label>
             <label class="tg"><input type="checkbox" id="cut"> Cut lines</label>
-            <label class="tg on"><input type="checkbox" id="guides" checked> Head guides</label>
+            <label class="tg on" id="guidesWrap"><input type="checkbox" id="guides" checked> Head guides</label>
             <label class="tg"><input type="checkbox" id="outline"> Photo outline</label>
           </div>
+          <div class="specinfo" id="specInfo"></div>
         </div>
       </section>
     </div>
@@ -183,14 +200,14 @@
         <div class="card-b">
           <div class="chips" id="chips"></div>
           <div class="paper-wrap"><canvas id="paper"></canvas></div>
-          <div class="hint">Drag the sheet to move the photo inside its frame. Everything is drawn at the chosen DPI, so the PNG and the printout match the millimetres exactly.</div>
+          <div class="hint" id="hint">Drag the sheet to move the photo inside its frame. Everything is drawn at the chosen DPI, so the PNG and the printout match the millimetres exactly.</div>
         </div>
       </section>
     </div>
   </div>
 
   <footer>
-    <span>photogrid 1.0.0</span>
+    <span>photogrid 2.0.0</span>
     <span>Zero dependencies · one HTML page · <code>connect-src 'none'</code></span>
     <span class="sp">Also a CLI: <kbd>node cli.js photo.jpg --spec schengen --out sheet.svg</kbd></span>
   </footer>
@@ -230,12 +247,21 @@
     return { w: s.w, h: s.h };
   }
 
+  function sheetSize() {
+    var id = $('sheet').value;
+    if (id === 'custom') return { w: Number($('sheetW').value) || 210, h: Number($('sheetH').value) || 297 };
+    var s = P.SHEETS[id];
+    return { w: s.w, h: s.h };
+  }
+
   function cfg() {
     var sz = specSize();
+    var sh = sheetSize();
     return {
       spec: $('spec').value,
       specW: sz.w, specH: sz.h,
       sheet: $('sheet').value,
+      sheetW: sh.w, sheetH: sh.h,
       dpi: Number($('dpi').value),
       gap: Number($('gap').value),
       margin: Number($('margin').value),
@@ -244,6 +270,32 @@
       guides: $('guides').checked,
       outline: $('outline').checked
     };
+  }
+
+  function drawGuides(ctx, x, y, w, h, guide, pxPerMm) {
+    // Drawn in the photo's own frame: x, y, w, h in mm.
+    ctx.save();
+    ctx.translate(x * pxPerMm, y * pxPerMm);
+    ctx.scale(pxPerMm, pxPerMm);
+    ctx.strokeStyle = 'rgba(239,68,68,.85)';
+    ctx.fillStyle = 'rgba(239,68,68,.06)';
+    ctx.lineWidth = 0.2;
+    // head band: the crown must fall between these two lines
+    ctx.setLineDash([1.2, 1]);
+    ctx.beginPath(); ctx.moveTo(0, guide.topMinY); ctx.lineTo(w, guide.topMinY); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, guide.topMaxY); ctx.lineTo(w, guide.topMaxY); ctx.stroke();
+    // chin line and eye line
+    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(0, guide.chinY); ctx.lineTo(w, guide.chinY); ctx.stroke();
+    ctx.setLineDash([1.2, 1]);
+    ctx.beginPath(); ctx.moveTo(0, guide.eyeY); ctx.lineTo(w, guide.eyeY); ctx.stroke();
+    ctx.setLineDash([]);
+    // average head as an ellipse
+    ctx.beginPath();
+    ctx.ellipse(w / 2, guide.crownY + guide.headMid / 2, guide.headMid * 0.30, guide.headMid / 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
   function drawSheet(canvas, c, pxPerMm, forPrint) {
@@ -255,13 +307,19 @@
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     if (state.img) {
-      var rect = P.coverRect(state.srcW, state.srcH, lay.cellW, lay.cellH, state.zoom, state.ox, state.oy);
       lay.cells.forEach(function (cell) {
+        var p = P.cellImagePlacement(lay, cell, state.srcW, state.srcH, state.zoom, state.ox, state.oy);
         ctx.save();
         ctx.beginPath();
         ctx.rect(cell.x * pxPerMm, cell.y * pxPerMm, cell.w * pxPerMm, cell.h * pxPerMm);
         ctx.clip();
-        ctx.drawImage(state.img, (cell.x + rect.x) * pxPerMm, (cell.y + rect.y) * pxPerMm, rect.w * pxPerMm, rect.h * pxPerMm);
+        if (p.rotated) {
+          ctx.translate(p.cx * pxPerMm, p.cy * pxPerMm);
+          ctx.rotate(Math.PI / 2);
+          ctx.drawImage(state.img, p.x * pxPerMm, p.y * pxPerMm, p.w * pxPerMm, p.h * pxPerMm);
+        } else {
+          ctx.drawImage(state.img, (cell.x + p.x) * pxPerMm, (cell.y + p.y) * pxPerMm, p.w * pxPerMm, p.h * pxPerMm);
+        }
         ctx.restore();
       });
     } else {
@@ -301,33 +359,47 @@
     }
 
     if (c.guides && !forPrint) {
+      var spec = P.SPECS[c.spec] || P.SPECS.custom;
+      var guideSpec = {
+        w: lay.rotated ? lay.cellH : lay.cellW,
+        h: lay.rotated ? lay.cellW : lay.cellH,
+        headMin: spec.headMin, headMax: spec.headMax, crownTop: spec.crownTop
+      };
+      var guide = P.headGuide(guideSpec);
       var first = lay.cells[0];
-      if (first) {
-        var gx = first.x * pxPerMm, gy = first.y * pxPerMm;
-        var gw = first.w * pxPerMm, gh = first.h * pxPerMm;
-        ctx.save();
-        ctx.strokeStyle = 'rgba(239,68,68,.85)';
-        ctx.setLineDash([6, 5]);
-        ctx.lineWidth = Math.max(1, 0.2 * pxPerMm);
-        ctx.beginPath();
-        ctx.ellipse(gx + gw / 2, gy + gh * 0.44, gw * 0.30, gh * 0.29, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(gx, gy + gh * 0.44);
-        ctx.lineTo(gx + gw, gy + gh * 0.44);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(gx, gy + gh * 0.80);
-        ctx.lineTo(gx + gw, gy + gh * 0.80);
-        ctx.stroke();
-        ctx.restore();
+      if (first && guide) {
+        if (lay.rotated) {
+          ctx.save();
+          ctx.translate((first.x + first.w / 2) * pxPerMm, (first.y + first.h / 2) * pxPerMm);
+          ctx.rotate(Math.PI / 2);
+          drawGuides(ctx, -guideSpec.w / 2, -guideSpec.h / 2, guideSpec.w, guideSpec.h, guide, pxPerMm);
+          ctx.restore();
+        } else {
+          drawGuides(ctx, first.x, first.y, first.w, first.h, guide, pxPerMm);
+        }
       }
     }
   }
 
+  function specInfoHtml(c) {
+    var s = P.SPECS[c.spec];
+    if (!s) return '';
+    var head = s.headMin != null
+      ? '<b>Head ' + s.headMin + '–' + s.headMax + ' mm</b> (chin to crown)'
+      : '<b>No head-size rule published</b> for this document';
+    var note = s.note ? '<br>' + s.note : '';
+    var src = s.source ? '<br><span class="src">Rule: ' + s.source + '. Checked 28 Nov 2026 — confirm on the authority’s page before you submit.</span>' : '';
+    return head + note + src;
+  }
+
   function render() {
     var c = cfg();
-    state.layout = P.computeLayout(c);
+    try {
+      state.layout = P.computeLayout(c);
+    } catch (e) {
+      $('chips').innerHTML = '<span class="chip bad">' + e.message + '</span>';
+      return;
+    }
     var canvas = $('paper');
     var boxW = canvas.parentElement.clientWidth - 36;
     var pxPerMm = Math.max(2, boxW / state.layout.sheetW);
@@ -335,9 +407,13 @@
 
     var need = P.pixelsNeeded(state.layout.cellW, state.layout.cellH, c.dpi);
     var chips = [];
-    chips.push('<span class="chip"><b>' + state.layout.count + '</b> per sheet (' + state.layout.cols + ' x ' + state.layout.rows + (state.layout.rotated ? ', turned 90°' : '') + ')</span>');
+    chips.push('<span class="chip"><b>' + state.layout.count + '</b> per sheet (' + state.layout.cols + ' x ' + state.layout.rows + (state.layout.rotated ? ', turned 90° — cut out, then turn upright' : '') + ')</span>');
     chips.push('<span class="chip">photo <b>' + state.layout.cellW + ' x ' + state.layout.cellH + ' mm</b></span>');
     chips.push('<span class="chip">needs <b>' + need.w + ' x ' + need.h + ' px</b> at ' + c.dpi + ' DPI</span>');
+    var s = P.SPECS[c.spec];
+    if (s && s.headMin != null) {
+      chips.push('<span class="chip">head <b>' + s.headMin + '–' + s.headMax + ' mm</b></span>');
+    }
     if (state.img) {
       var ok = state.srcW >= need.w && state.srcH >= need.h;
       chips.push('<span class="chip ' + (ok ? 'ok' : 'bad') + '">photo ' + state.srcW + ' x ' + state.srcH + ' px ' + (ok ? '✓ enough' : '✕ too small, it will look soft') + '</span>');
@@ -346,35 +422,95 @@
     }
     if (state.layout.count === 0) chips.push('<span class="chip bad">does not fit on this paper</span>');
     $('chips').innerHTML = chips.join('');
+    $('specInfo').innerHTML = specInfoHtml(c);
+    var hasGuide = !!(s && s.headMin != null);
+    $('guides').disabled = !hasGuide;
+    $('guidesWrap').classList.toggle('disabled', !hasGuide);
     $('zoomVal').textContent = Math.round(state.zoom * 100) + '%';
+    $('hint').textContent = 'Drag the sheet to move the photo inside its frame. Print at 100% / Actual size — never “Fit to page”. After printing, measure one photo with a ruler: it must be exactly ' + state.layout.cellW + ' x ' + state.layout.cellH + ' mm.';
   }
 
-  function loadImage(src, name) {
+  function loadImage(img, dataUri, name) {
+    state.img = img;
+    state.dataUri = dataUri || (img.src && img.src.indexOf('data:') === 0 ? img.src : null);
+    state.srcW = img.naturalWidth;
+    state.srcH = img.naturalHeight;
+    state.zoom = 1; state.ox = 0; state.oy = 0;
+    $('dropBig').textContent = name || 'Photo loaded';
+    $('dropSmall').textContent = img.naturalWidth + ' x ' + img.naturalHeight + ' px · click to replace';
+    $('zoom').value = 100;
+    render();
+  }
+
+  // EXIF orientation (values 2-8) means the pixels are stored turned.
+  // The browser already applies that orientation when it decodes the
+  // image, so there is nothing to rotate by hand (doing so would turn
+  // it twice). What is left is to store the photo the way it is shown:
+  // redraw it plain, so the SVG and PNG exports carry upright pixels
+  // instead of an EXIF tag another program might ignore.
+  function normalizeOrientation(img, orientation) {
+    return new Promise(function (resolve) {
+      if (!orientation || orientation === 1) { resolve(null); return; }
+      var c = document.createElement('canvas');
+      c.width = img.naturalWidth; c.height = img.naturalHeight;
+      c.getContext('2d').drawImage(img, 0, 0);
+      resolve(c.toDataURL(img.src.indexOf('data:image/png') === 0 ? 'image/png' : 'image/jpeg', 0.92));
+    });
+  }
+
+  function loadDataUri(dataUri, name) {
     var img = new Image();
     img.onload = function () {
-      state.img = img;
-      state.srcW = img.naturalWidth;
-      state.srcH = img.naturalHeight;
-      state.zoom = 1; state.ox = 0; state.oy = 0;
-      $('dropBig').textContent = name || 'Photo loaded';
-      $('dropSmall').textContent = img.naturalWidth + ' x ' + img.naturalHeight + ' px · click to replace';
-      $('zoom').value = 100;
-      render();
+      var dims = null;
+      try {
+        var bin = atob(dataUri.split(',')[1]);
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        dims = P.imageSize(bytes);
+      } catch (e) { dims = null; }
+      normalizeOrientation(img, dims && dims.orientation).then(function (fixed) {
+        if (fixed) {
+          var img2 = new Image();
+          img2.onload = function () { loadImage(img2, fixed, name); };
+          img2.src = fixed;
+        } else {
+          loadImage(img, dataUri, name);
+        }
+      });
     };
     img.onerror = function () {
       $('dropSmall').textContent = 'That file could not be read as an image';
     };
-    img.src = src;
+    img.src = dataUri;
   }
 
-  $('sample').addEventListener('click', function () { loadImage('samples/sample-portrait.jpg', 'samples/sample-portrait.jpg'); });
+  function loadSample() {
+    // Plain <img> loading. fetch() is not an option here: the page's
+    // Content-Security-Policy is connect-src 'none', so same-origin
+    // fetch is blocked by design. The SVG export converts the photo
+    // to a data: URI from the canvas on demand (see dataUriOfPhoto).
+    var img = new Image();
+    img.onload = function () { loadImage(img, null, 'samples/sample-portrait.jpg'); };
+    img.onerror = function () {
+      $('dropSmall').textContent = 'The sample photo could not be loaded';
+    };
+    img.src = 'samples/sample-portrait.jpg';
+  }
+
+  $('sample').addEventListener('click', loadSample);
   $('spec').addEventListener('change', function () {
     var custom = $('spec').value === 'custom';
     $('wWrap').style.display = custom ? '' : 'none';
     $('hWrap').style.display = custom ? '' : 'none';
     render();
   });
-  ['sheet', 'dpi', 'gap', 'margin', 'specW', 'specH'].forEach(function (id) {
+  $('sheet').addEventListener('change', function () {
+    var custom = $('sheet').value === 'custom';
+    $('sheetWwrap').style.display = custom ? '' : 'none';
+    $('sheetHwrap').style.display = custom ? '' : 'none';
+    render();
+  });
+  ['dpi', 'gap', 'margin', 'specW', 'specH', 'sheetW', 'sheetH'].forEach(function (id) {
     $(id).addEventListener('change', render);
   });
   ['marks', 'cut', 'guides', 'outline'].forEach(function (id) {
@@ -383,10 +519,17 @@
       render();
     });
   });
+  function setZoom(z) {
+    state.zoom = Math.max(1, Math.min(2.6, z));
+    $('zoom').value = Math.round(state.zoom * 100);
+    render();
+  }
   $('zoom').addEventListener('input', function () {
     state.zoom = Number(this.value) / 100;
     render();
   });
+  $('zoomIn').addEventListener('click', function () { setZoom(state.zoom + 0.1); });
+  $('zoomOut').addEventListener('click', function () { setZoom(state.zoom - 0.1); });
   $('rotate').addEventListener('click', function () {
     if (!state.img) return;
     var c = document.createElement('canvas');
@@ -395,12 +538,13 @@
     cx.translate(c.width / 2, c.height / 2);
     cx.rotate(Math.PI / 2);
     cx.drawImage(state.img, -state.srcW / 2, -state.srcH / 2);
+    var uri = c.toDataURL('image/png');
     var img = new Image();
     img.onload = function () {
-      state.img = img; state.srcW = img.naturalWidth; state.srcH = img.naturalHeight;
-      render();
+      state.ox = 0; state.oy = 0; // a turned photo keeps its old pan otherwise
+      loadImage(img, uri, 'rotated photo');
     };
-    img.src = c.toDataURL('image/png');
+    img.src = uri;
   });
   $('reset').addEventListener('click', function () { state.zoom = 1; state.ox = 0; state.oy = 0; $('zoom').value = 100; render(); });
 
@@ -437,7 +581,8 @@
 
   function readFile(f) {
     var r = new FileReader();
-    r.onload = function () { loadImage(String(r.result), f.name); };
+    r.onload = function () { loadDataUri(String(r.result), f.name); };
+    r.onerror = function () { $('dropSmall').textContent = 'That file could not be read'; };
     r.readAsDataURL(f);
   }
 
@@ -447,27 +592,64 @@
     document.body.appendChild(a); a.click(); a.remove();
   }
 
+  function dataUriOfPhoto() {
+    // Returns a Promise of a data: URI for the current photo, or null.
+    // Uploaded photos already carry one. The bundled sample does not
+    // (fetch is blocked by connect-src 'none'), so redraw it from the
+    // canvas: same-origin images do not taint it, but a file:// page
+    // does, and then null wins and the export explains itself.
+    if (state.dataUri) return Promise.resolve(state.dataUri);
+    if (!state.img || !state.img.src) return Promise.resolve(null);
+    try {
+      var c = document.createElement('canvas');
+      c.width = state.srcW; c.height = state.srcH;
+      c.getContext('2d').drawImage(state.img, 0, 0);
+      return Promise.resolve(c.toDataURL('image/jpeg', 0.92));
+    } catch (e) { return Promise.resolve(null); }
+  }
+
+  function exportBlocked() {
+    $('dropSmall').textContent = 'Export is blocked because this page was opened from disk — upload the photo file (or open the hosted page) and try again';
+  }
+
   $('png').addEventListener('click', function () {
     var c = cfg();
     if (!state.layout || !state.layout.count) return;
     var out = document.createElement('canvas');
     drawSheet(out, c, c.dpi / 25.4, true);
     var name = 'photogrid-' + c.spec + '-' + c.sheet + '-' + c.dpi + 'dpi.png';
-    if (out.toBlob) out.toBlob(function (blob) { download(name, URL.createObjectURL(blob)); }, 'image/png');
-    else download(name, out.toDataURL('image/png'));
+    try {
+      if (out.toBlob) {
+        out.toBlob(function (blob) {
+          if (!blob) return;
+          blob.arrayBuffer().then(function (buf) {
+            var stamped = P.setPngDpi(new Uint8Array(buf), c.dpi);
+            download(name, URL.createObjectURL(new Blob([stamped], { type: 'image/png' })));
+          });
+        }, 'image/png');
+      } else {
+        download(name, out.toDataURL('image/png'));
+      }
+    } catch (e) { exportBlocked(); }
   });
 
   $('svg').addEventListener('click', function () {
     var c = cfg();
     if (!state.layout || !state.layout.count) return;
-    var uri = state.img && state.img.src ? state.img.src : '';
-    var svg = P.sheetSVG({
-      layout: state.layout, imageDataUri: uri, srcW: state.srcW, srcH: state.srcH,
-      zoom: state.zoom, ox: state.ox, oy: state.oy, marks: c.marks, cutLines: c.cut
+    dataUriOfPhoto().then(function (uri) {
+      if (!uri) {
+        $('dropSmall').textContent = 'To export the SVG with the photo embedded, upload the photo file (or open this page over http/https)';
+        return;
+      }
+      var svg = P.sheetSVG({
+        layout: state.layout, imageDataUri: uri || '', srcW: state.srcW, srcH: state.srcH,
+        zoom: state.zoom, ox: state.ox, oy: state.oy, marks: c.marks, cutLines: c.cut
+      });
+      download('photogrid-' + c.spec + '-' + c.sheet + '.svg', 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
     });
-    download('photogrid-' + c.spec + '-' + c.sheet + '.svg', 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
   });
 
+  var printStyle = null;
   $('print').addEventListener('click', function () {
     var c = cfg();
     if (!state.layout || !state.layout.count) return;
@@ -475,18 +657,23 @@
     drawSheet(out, c, c.dpi / 25.4, true);
     var area = $('printArea');
     area.innerHTML = '';
-    var style = document.createElement('style');
-    style.textContent = '@page { size: ' + state.layout.sheetW + 'mm ' + state.layout.sheetH + 'mm; margin: 0; }';
-    document.head.appendChild(style);
+    if (!printStyle) {
+      printStyle = document.createElement('style');
+      printStyle.id = 'printStyle';
+      document.head.appendChild(printStyle);
+    }
+    printStyle.textContent = '@page { size: ' + state.layout.sheetW + 'mm ' + state.layout.sheetH + 'mm; margin: 0; }';
     var img = document.createElement('img');
-    img.src = out.toDataURL('image/png');
+    try {
+      img.src = out.toDataURL('image/png');
+    } catch (e) { exportBlocked(); return; }
     img.style.width = state.layout.sheetW + 'mm';
     img.style.height = state.layout.sheetH + 'mm';
     area.appendChild(img);
     setTimeout(function () { window.print(); }, 250);
   });
 
-  if (location.hash === '#demo' || location.hash === '#sample') loadImage('samples/sample-portrait.jpg', 'samples/sample-portrait.jpg');
+  if (location.hash === '#demo' || location.hash === '#sample') loadSample();
   render();
   window.addEventListener('resize', render);
 })();
