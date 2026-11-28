@@ -105,7 +105,7 @@ test('SVG can drop the crop marks', function () {
 test('CLI writes an SVG and reports the grid as JSON', function () {
   var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'photogrid-'));
   var out = path.join(dir, 'sheet.svg');
-  var res = cp.execFileSync(process.execPath, [path.join(__dirname, 'cli.js'), path.join(__dirname, 'samples/portrait.jpg'),
+  var res = cp.execFileSync(process.execPath, [path.join(__dirname, 'cli.js'), path.join(__dirname, 'samples/sample-portrait.jpg'),
     '--spec', 'schengen', '--sheet', 'a4', '--dpi', '300', '--out', out, '--json'], { encoding: 'utf8' });
   var data = JSON.parse(res);
   assert.equal(data.perSheet, 30);
@@ -116,7 +116,7 @@ test('CLI writes an SVG and reports the grid as JSON', function () {
 });
 
 test('CLI matrix lists every sheet', function () {
-  var out = cp.execFileSync(process.execPath, [path.join(__dirname, 'cli.js'), path.join(__dirname, 'samples/portrait.jpg'), '--spec', 'us', '--matrix'], { encoding: 'utf8' });
+  var out = cp.execFileSync(process.execPath, [path.join(__dirname, 'cli.js'), path.join(__dirname, 'samples/sample-portrait.jpg'), '--spec', 'us', '--matrix'], { encoding: 'utf8' });
   assert.ok(out.indexOf('4x6 in') !== -1);
   assert.ok(out.indexOf('A4') !== -1);
   assert.ok(out.indexOf('Letter') !== -1);
@@ -125,7 +125,7 @@ test('CLI matrix lists every sheet', function () {
 test('CLI exits 1 when the photo is too small for the DPI', function () {
   var status = 0;
   try {
-    cp.execFileSync(process.execPath, [path.join(__dirname, 'cli.js'), path.join(__dirname, 'samples/portrait.jpg'),
+    cp.execFileSync(process.execPath, [path.join(__dirname, 'cli.js'), path.join(__dirname, 'samples/sample-portrait.jpg'),
       '--spec', 'canada', '--dpi', '600', '--json'], { stdio: 'pipe' });
   } catch (e) { status = e.status; }
   assert.equal(status, 1);

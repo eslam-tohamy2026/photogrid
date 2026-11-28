@@ -367,7 +367,7 @@
     img.src = src;
   }
 
-  $('sample').addEventListener('click', function () { loadImage('samples/portrait.jpg', 'samples/portrait.jpg'); });
+  $('sample').addEventListener('click', function () { loadImage('samples/sample-portrait.jpg', 'samples/sample-portrait.jpg'); });
   $('spec').addEventListener('change', function () {
     var custom = $('spec').value === 'custom';
     $('wWrap').style.display = custom ? '' : 'none';
@@ -486,7 +486,7 @@
     setTimeout(function () { window.print(); }, 250);
   });
 
-  if (location.hash === '#demo' || location.hash === '#sample') loadImage('samples/portrait.jpg', 'samples/portrait.jpg');
+  if (location.hash === '#demo' || location.hash === '#sample') loadImage('samples/sample-portrait.jpg', 'samples/sample-portrait.jpg');
   render();
   window.addEventListener('resize', render);
 })();
