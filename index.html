@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>photogrid - print-ready photo sheets, measured in millimetres</title>
+<meta name="description" content="Lay out passport and visa photos on a print sheet at exact millimetres and DPI. Crop marks, resolution check, PNG and SVG export, all offline.">
+<style>
+  :root {
+    --bg: #0a0d12;
+    --panel: #101720;
+    --panel-2: #0c131a;
+    --line: #1e2a36;
+    --line-soft: #16212b;
+    --ink: #e9eff5;
+    --dim: #93a4b4;
+    --dimmer: #65798c;
+    --accent: #7dd3fc;
+    --accent-2: #38bdf8;
+    --accent-ink: #06212e;
+    --ok: #4ade80;
+    --warn: #fbbf24;
+    --err: #f87171;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background:
+      radial-gradient(900px 420px at 10% -10%, rgba(125,211,252,.10), transparent 70%),
+      radial-gradient(700px 320px at 95% 0%, rgba(56,189,248,.06), transparent 70%),
+      var(--bg);
+    color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 26px 22px 60px; }
+
+  header { display: flex; align-items: center; gap: 16px; padding-bottom: 22px; border-bottom: 1px solid var(--line-soft); }
+  .mark { width: 34px; height: 34px; flex: 0 0 34px; }
+  .brand h1 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: .01em; }
+  .brand p { margin: 0; color: var(--dim); font-size: 13px; }
+  .head-right { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+  .pill { font-size: 11.5px; color: var(--dim); border: 1px solid var(--line); background: var(--panel-2); padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
+  .pill b { color: var(--ok); font-weight: 600; }
+
+  .grid { display: grid; grid-template-columns: minmax(320px, 380px) 1fr; gap: 18px; margin-top: 20px; align-items: start; }
+  @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
+
+  .card { background: linear-gradient(180deg, rgba(255,255,255,.02), transparent 40%), var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .card + .card { margin-top: 18px; }
+  .card-h { display: flex; align-items: center; gap: 10px; padding: 13px 16px; border-bottom: 1px solid var(--line-soft); }
+  .card-h h2 { margin: 0; font-size: 12px; letter-spacing: .09em; text-transform: uppercase; color: var(--dim); font-weight: 650; }
+  .card-h .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .card-b { padding: 16px; }
+
+  .drop { border: 1.5px dashed #2a3a49; border-radius: 11px; padding: 20px 14px; text-align: center; cursor: pointer; background: var(--panel-2); transition: border-color .15s, background .15s; }
+  .drop:hover, .drop.over { border-color: var(--accent); background: #101c24; }
+  .drop .big { font-size: 14px; font-weight: 600; }
+  .drop .small { color: var(--dimmer); font-size: 12.5px; margin-top: 4px; }
+
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+  .field { min-width: 0; }
+  .field.full { grid-column: 1 / -1; }
+  .field label { display: block; font-size: 11.5px; color: var(--dim); margin-bottom: 4px; }
+  .field input, .field select { width: 100%; background: var(--panel-2); border: 1px solid var(--line); color: var(--ink); border-radius: 8px; padding: 7px 9px; font: 12.5px var(--mono); }
+  .field input:focus, .field select:focus { outline: none; border-color: #33475a; }
+  .field input[type=range] { padding: 0; height: 26px; accent-color: var(--accent-2); }
+
+  .toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .tg { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--dim); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; cursor: pointer; }
+  .tg input { accent-color: var(--accent-2); margin: 0; }
+  .tg.on { color: var(--ink); border-color: #2b3d4d; }
+
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+  button { font: inherit; cursor: pointer; border-radius: 9px; border: 1px solid var(--line); background: #14202a; color: var(--ink); padding: 8px 12px; font-size: 13px; display: inline-flex; align-items: center; gap: 7px; transition: background .12s, border-color .12s, transform .06s; }
+  button:hover { background: #192936; border-color: #2a3c4c; }
+  button:active { transform: translateY(1px); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: #5fb8dd; font-weight: 650; }
+  button.primary:hover { background: #9ce0ff; }
+  button.ghost { background: transparent; }
+  button:disabled { opacity: .45; cursor: default; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .chip { font: 11.5px var(--mono); color: var(--dim); background: var(--panel-2); border: 1px solid var(--line-soft); border-radius: 7px; padding: 5px 8px; }
+  .chip b { color: var(--ink); font-weight: 600; }
+  .chip.ok { color: #b7f0c8; border-color: #23402c; background: rgba(74,222,128,.07); }
+  .chip.bad { color: #ffd3d3; border-color: #4a2424; background: rgba(248,113,113,.08); }
+
+  .paper-wrap { background: #0b1219; border: 1px solid var(--line-soft); border-radius: 12px; padding: 18px; display: flex; justify-content: center; align-items: flex-start; min-height: 320px; }
+  canvas#sheet { max-width: 100%; height: auto; border-radius: 3px; box-shadow: 0 18px 40px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.06); background: #fff; cursor: grab; touch-action: none; }
+  canvas#sheet.dragging { cursor: grabbing; }
+  .hint { text-align: center; color: var(--dimmer); font-size: 12px; margin-top: 10px; }
+
+  footer { margin-top: 34px; padding-top: 16px; border-top: 1px solid var(--line-soft); color: var(--dimmer); font-size: 12px; display: flex; gap: 16px; flex-wrap: wrap; }
+  footer .sp { margin-left: auto; }
+  kbd { font: 11px var(--mono); background: #14202a; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 5px; color: var(--dim); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .print-only { display: none; }
+  @media print {
+    body { background: #fff; }
+    .wrap, header, footer { display: none !important; }
+    .print-only { display: block; }
+    .print-only img { display: block; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <svg class="mark" viewBox="0 0 34 34" fill="none" aria-hidden="true">
+      <rect x="1.5" y="1.5" width="31" height="31" rx="8" stroke="#243444" stroke-width="1.6"/>
+      <rect x="7" y="7" width="8.5" height="11" rx="1.4" fill="#7dd3fc"/>
+      <rect x="18.5" y="7" width="8.5" height="11" rx="1.4" fill="#2f4a5e"/>
+      <rect x="7" y="21" width="8.5" height="6" rx="1.4" fill="#2f4a5e"/>
+      <rect x="18.5" y="21" width="8.5" height="6" rx="1.4" fill="#7dd3fc"/>
+    </svg>
+    <div class="brand">
+      <h1>photogrid</h1>
+      <p>Print-ready photo sheets, measured in millimetres.</p>
+    </div>
+    <div class="head-right">
+      <span class="pill"><b>100% offline</b> · the photo never leaves this page</span>
+      <a class="pill" href="https://github.com/eslam-tohamy2026/photogrid">GitHub</a>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div>
+      <section class="card">
+        <div class="card-h"><h2>Photo</h2><div class="right"><button class="ghost" id="sample">Use sample</button></div></div>
+        <div class="card-b">
+          <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a photo">
+            <div class="big" id="dropBig">Drop a photo here</div>
+            <div class="small" id="dropSmall">JPEG, PNG or WebP · or click to choose</div>
+            <input type="file" id="file" accept="image/*" class="sr">
+          </div>
+          <div class="fields" style="margin-top:14px">
+            <div class="field full"><label for="zoom">Zoom <span id="zoomVal" style="color:#93a4b4">100%</span></label><input id="zoom" type="range" min="100" max="260" value="100"></div>
+          </div>
+          <div class="row">
+            <button id="rotate">Rotate 90°</button>
+            <button id="reset">Reset crop</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><h2>Sheet</h2></div>
+        <div class="card-b">
+          <div class="fields">
+            <div class="field full"><label for="spec">Photo spec</label><select id="spec"></select></div>
+            <div class="field" id="wWrap" style="display:none"><label for="specW">Width (mm)</label><input id="specW" type="number" step="0.1" value="35"></div>
+            <div class="field" id="hWrap" style="display:none"><label for="specH">Height (mm)</label><input id="specH" type="number" step="0.1" value="45"></div>
+            <div class="field full"><label for="sheet">Paper</label><select id="sheet"></select></div>
+            <div class="field"><label for="dpi">Print DPI</label><select id="dpi"><option value="300">300</option><option value="600">600</option></select></div>
+            <div class="field"><label for="gap">Gap (mm)</label><input id="gap" type="number" step="0.5" min="0" max="20" value="2"></div>
+            <div class="field"><label for="margin">Margin (mm)</label><input id="margin" type="number" step="0.5" min="0" max="20" value="4"></div>
+          </div>
+          <div class="toggles">
+            <label class="tg on"><input type="checkbox" id="marks" checked> Crop marks</label>
+            <label class="tg"><input type="checkbox" id="cut"> Cut lines</label>
+            <label class="tg on"><input type="checkbox" id="guides" checked> Head guides</label>
+            <label class="tg"><input type="checkbox" id="outline"> Photo outline</label>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div>
+      <section class="card">
+        <div class="card-h">
+          <h2>Sheet preview</h2>
+          <div class="right">
+            <button id="png">Download PNG</button>
+            <button id="svg">SVG</button>
+            <button class="primary" id="print">Print</button>
+          </div>
+        </div>
+        <div class="card-b">
+          <div class="chips" id="chips"></div>
+          <div class="paper-wrap"><canvas id="sheet"></canvas></div>
+          <div class="hint">Drag the sheet to move the photo inside its frame. Everything is drawn at the chosen DPI, so the PNG and the printout match the millimetres exactly.</div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <footer>
+    <span>photogrid 1.0.0</span>
+    <span>Zero dependencies · one HTML page · <code>connect-src 'none'</code></span>
+    <span class="sp">Also a CLI: <kbd>node cli.js photo.jpg --spec schengen --out sheet.svg</kbd></span>
+  </footer>
+</div>
+<div class="print-only" id="printArea"></div>
+
+<script src="app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var P = window.Photogrid;
+  var state = {
+    img: null, dataUri: null, srcW: 0, srcH: 0,
+    zoom: 1, ox: 0, oy: 0, rotate: 0,
+    layout: null
+  };
+
+  // fill selects
+  Object.keys(P.SPECS).forEach(function (id) {
+    var o = document.createElement('option');
+    o.value = id; o.textContent = P.SPECS[id].label + '  (' + P.SPECS[id].w + ' x ' + P.SPECS[id].h + ' mm)';
+    $('spec').appendChild(o);
+  });
+  $('spec').value = 'schengen';
+  Object.keys(P.SHEETS).forEach(function (id) {
+    var o = document.createElement('option');
+    o.value = id; o.textContent = P.SHEETS[id].label + '  (' + P.SHEETS[id].w + ' x ' + P.SHEETS[id].h + ' mm)';
+    $('sheet').appendChild(o);
+  });
+  $('sheet').value = 'a4';
+
+  function specSize() {
+    var id = $('spec').value;
+    if (id === 'custom') return { w: Number($('specW').value) || 35, h: Number($('specH').value) || 45 };
+    var s = P.SPECS[id];
+    return { w: s.w, h: s.h };
+  }
+
+  function cfg() {
+    var sz = specSize();
+    return {
+      spec: $('spec').value,
+      specW: sz.w, specH: sz.h,
+      sheet: $('sheet').value,
+      dpi: Number($('dpi').value),
+      gap: Number($('gap').value),
+      margin: Number($('margin').value),
+      marks: $('marks').checked,
+      cut: $('cut').checked,
+      guides: $('guides').checked,
+      outline: $('outline').checked
+    };
+  }
+
+  function drawSheet(canvas, c, pxPerMm, forPrint) {
+    var lay = state.layout || P.computeLayout(c);
+    canvas.width = Math.round(lay.sheetW * pxPerMm);
+    canvas.height = Math.round(lay.sheetH * pxPerMm);
+    var ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    if (state.img) {
+      var rect = P.coverRect(state.srcW, state.srcH, lay.cellW, lay.cellH, state.zoom, state.ox, state.oy);
+      lay.cells.forEach(function (cell) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cell.x * pxPerMm, cell.y * pxPerMm, cell.w * pxPerMm, cell.h * pxPerMm);
+        ctx.clip();
+        ctx.drawImage(state.img, (cell.x + rect.x) * pxPerMm, (cell.y + rect.y) * pxPerMm, rect.w * pxPerMm, rect.h * pxPerMm);
+        ctx.restore();
+      });
+    } else {
+      lay.cells.forEach(function (cell) {
+        ctx.fillStyle = '#eef2f6';
+        ctx.fillRect(cell.x * pxPerMm, cell.y * pxPerMm, cell.w * pxPerMm, cell.h * pxPerMm);
+      });
+    }
+
+    if (c.outline) {
+      ctx.strokeStyle = 'rgba(0,0,0,.35)';
+      ctx.lineWidth = Math.max(1, 0.15 * pxPerMm);
+      lay.cells.forEach(function (cell) {
+        ctx.strokeRect(cell.x * pxPerMm, cell.y * pxPerMm, cell.w * pxPerMm, cell.h * pxPerMm);
+      });
+    }
+
+    if (c.marks) {
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = Math.max(1, 0.15 * pxPerMm);
+      lay.cells.forEach(function (cell) {
+        P.cropMarks(cell, 3, 1).forEach(function (seg) {
+          ctx.beginPath();
+          ctx.moveTo(seg[0][0] * pxPerMm, seg[0][1] * pxPerMm);
+          ctx.lineTo(seg[1][0] * pxPerMm, seg[1][1] * pxPerMm);
+          ctx.stroke();
+        });
+      });
+    }
+
+    if (c.cut) {
+      ctx.strokeStyle = 'rgba(0,0,0,.45)';
+      ctx.lineWidth = Math.max(1, 0.1 * pxPerMm);
+      lay.cells.forEach(function (cell) {
+        ctx.strokeRect(cell.x * pxPerMm, cell.y * pxPerMm, cell.w * pxPerMm, cell.h * pxPerMm);
+      });
+    }
+
+    if (c.guides && !forPrint) {
+      var first = lay.cells[0];
+      if (first) {
+        var gx = first.x * pxPerMm, gy = first.y * pxPerMm;
+        var gw = first.w * pxPerMm, gh = first.h * pxPerMm;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(239,68,68,.85)';
+        ctx.setLineDash([6, 5]);
+        ctx.lineWidth = Math.max(1, 0.2 * pxPerMm);
+        ctx.beginPath();
+        ctx.ellipse(gx + gw / 2, gy + gh * 0.44, gw * 0.30, gh * 0.29, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(gx, gy + gh * 0.44);
+        ctx.lineTo(gx + gw, gy + gh * 0.44);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(gx, gy + gh * 0.80);
+        ctx.lineTo(gx + gw, gy + gh * 0.80);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
+  function render() {
+    var c = cfg();
+    state.layout = P.computeLayout(c);
+    var canvas = $('sheet');
+    var boxW = canvas.parentElement.clientWidth - 36;
+    var pxPerMm = Math.max(2, boxW / state.layout.sheetW);
+    drawSheet(canvas, c, pxPerMm, false);
+
+    var need = P.pixelsNeeded(state.layout.cellW, state.layout.cellH, c.dpi);
+    var chips = [];
+    chips.push('<span class="chip"><b>' + state.layout.count + '</b> per sheet (' + state.layout.cols + ' x ' + state.layout.rows + (state.layout.rotated ? ', turned 90°' : '') + ')</span>');
+    chips.push('<span class="chip">photo <b>' + state.layout.cellW + ' x ' + state.layout.cellH + ' mm</b></span>');
+    chips.push('<span class="chip">needs <b>' + need.w + ' x ' + need.h + ' px</b> at ' + c.dpi + ' DPI</span>');
+    if (state.img) {
+      var ok = state.srcW >= need.w && state.srcH >= need.h;
+      chips.push('<span class="chip ' + (ok ? 'ok' : 'bad') + '">photo ' + state.srcW + ' x ' + state.srcH + ' px ' + (ok ? '✓ enough' : '✕ too small, it will look soft') + '</span>');
+    } else {
+      chips.push('<span class="chip">no photo loaded</span>');
+    }
+    if (state.layout.count === 0) chips.push('<span class="chip bad">does not fit on this paper</span>');
+    $('chips').innerHTML = chips.join('');
+    $('zoomVal').textContent = Math.round(state.zoom * 100) + '%';
+  }
+
+  function loadImage(src, name) {
+    var img = new Image();
+    img.onload = function () {
+      state.img = img;
+      state.srcW = img.naturalWidth;
+      state.srcH = img.naturalHeight;
+      state.zoom = 1; state.ox = 0; state.oy = 0;
+      $('dropBig').textContent = name || 'Photo loaded';
+      $('dropSmall').textContent = img.naturalWidth + ' x ' + img.naturalHeight + ' px · click to replace';
+      $('zoom').value = 100;
+      render();
+    };
+    img.onerror = function () {
+      $('dropSmall').textContent = 'That file could not be read as an image';
+    };
+    img.src = src;
+  }
+
+  $('sample').addEventListener('click', function () { loadImage('samples/portrait.jpg', 'samples/portrait.jpg'); });
+  $('spec').addEventListener('change', function () {
+    var custom = $('spec').value === 'custom';
+    $('wWrap').style.display = custom ? '' : 'none';
+    $('hWrap').style.display = custom ? '' : 'none';
+    render();
+  });
+  ['sheet', 'dpi', 'gap', 'margin', 'specW', 'specH'].forEach(function (id) {
+    $(id).addEventListener('change', render);
+  });
+  ['marks', 'cut', 'guides', 'outline'].forEach(function (id) {
+    $(id).addEventListener('change', function () {
+      this.parentElement.classList.toggle('on', this.checked);
+      render();
+    });
+  });
+  $('zoom').addEventListener('input', function () {
+    state.zoom = Number(this.value) / 100;
+    render();
+  });
+  $('rotate').addEventListener('click', function () {
+    if (!state.img) return;
+    var c = document.createElement('canvas');
+    c.width = state.srcH; c.height = state.srcW;
+    var cx = c.getContext('2d');
+    cx.translate(c.width / 2, c.height / 2);
+    cx.rotate(Math.PI / 2);
+    cx.drawImage(state.img, -state.srcW / 2, -state.srcH / 2);
+    var img = new Image();
+    img.onload = function () {
+      state.img = img; state.srcW = img.naturalWidth; state.srcH = img.naturalHeight;
+      render();
+    };
+    img.src = c.toDataURL('image/png');
+  });
+  $('reset').addEventListener('click', function () { state.zoom = 1; state.ox = 0; state.oy = 0; $('zoom').value = 100; render(); });
+
+  var dragging = null;
+  $('sheet').addEventListener('pointerdown', function (e) {
+    if (!state.img) return;
+    dragging = { x: e.clientX, y: e.clientY };
+    this.classList.add('dragging');
+    this.setPointerCapture(e.pointerId);
+  });
+  $('sheet').addEventListener('pointermove', function (e) {
+    if (!dragging) return;
+    var dx = (e.clientX - dragging.x) / this.clientWidth;
+    var dy = (e.clientY - dragging.y) / this.clientHeight;
+    dragging = { x: e.clientX, y: e.clientY };
+    state.ox = Math.max(-1, Math.min(1, state.ox + dx * 2.2));
+    state.oy = Math.max(-1, Math.min(1, state.oy + dy * 2.2));
+    render();
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
+    $('sheet').addEventListener(ev, function () { dragging = null; this.classList.remove('dragging'); });
+  });
+
+  var drop = $('drop'), file = $('file');
+  drop.addEventListener('click', function () { file.click(); });
+  drop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') file.click(); });
+  ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
+  ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
+  drop.addEventListener('drop', function (e) {
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) readFile(f);
+  });
+  file.addEventListener('change', function () { if (file.files[0]) readFile(file.files[0]); });
+
+  function readFile(f) {
+    var r = new FileReader();
+    r.onload = function () { loadImage(String(r.result), f.name); };
+    r.readAsDataURL(f);
+  }
+
+  function download(name, url) {
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  $('png').addEventListener('click', function () {
+    var c = cfg();
+    if (!state.layout || !state.layout.count) return;
+    var out = document.createElement('canvas');
+    drawSheet(out, c, c.dpi / 25.4, true);
+    var name = 'photogrid-' + c.spec + '-' + c.sheet + '-' + c.dpi + 'dpi.png';
+    if (out.toBlob) out.toBlob(function (blob) { download(name, URL.createObjectURL(blob)); }, 'image/png');
+    else download(name, out.toDataURL('image/png'));
+  });
+
+  $('svg').addEventListener('click', function () {
+    var c = cfg();
+    if (!state.layout || !state.layout.count) return;
+    var uri = state.img && state.img.src ? state.img.src : '';
+    var svg = P.sheetSVG({
+      layout: state.layout, imageDataUri: uri, srcW: state.srcW, srcH: state.srcH,
+      zoom: state.zoom, ox: state.ox, oy: state.oy, marks: c.marks, cutLines: c.cut
+    });
+    download('photogrid-' + c.spec + '-' + c.sheet + '.svg', 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
+  });
+
+  $('print').addEventListener('click', function () {
+    var c = cfg();
+    if (!state.layout || !state.layout.count) return;
+    var out = document.createElement('canvas');
+    drawSheet(out, c, c.dpi / 25.4, true);
+    var area = $('printArea');
+    area.innerHTML = '';
+    var style = document.createElement('style');
+    style.textContent = '@page { size: ' + state.layout.sheetW + 'mm ' + state.layout.sheetH + 'mm; margin: 0; }';
+    document.head.appendChild(style);
+    var img = document.createElement('img');
+    img.src = out.toDataURL('image/png');
+    img.style.width = state.layout.sheetW + 'mm';
+    img.style.height = state.layout.sheetH + 'mm';
+    area.appendChild(img);
+    setTimeout(function () { window.print(); }, 250);
+  });
+
+  if (location.hash === '#demo' || location.hash === '#sample') loadImage('samples/portrait.jpg', 'samples/portrait.jpg');
+  render();
+  window.addEventListener('resize', render);
+})();
+</script>
+</body>
+</html>
